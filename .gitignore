@@ -1,0 +1,22 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# VisualDoc working artifacts (renders are cached in the system temp dir too)
+workspace/renders/*
+workspace/revisions/*
+workspace/reports/*
+# regenerable via scripts/make_sample.py; tests build their own
+workspace/original/*.docx
+!workspace/**/.gitkeep
+
+# pytest / tooling
+.pytest_cache/
+
+# OS / editor
+.DS_Store
+*.swp

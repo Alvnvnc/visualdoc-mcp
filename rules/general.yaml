@@ -1,0 +1,29 @@
+# VisualDoc — general acceptance rules (Phase 0)
+# Values are in millimetres. Concrete, measurable stop conditions rather than
+# "until perfect".
+
+# How far past a boundary counts as a real violation (absorbs sub-mm render jitter).
+tolerance_mm: 1.5
+
+# Required text area. A page's content must stay inside page_size minus these.
+margins:
+  top: 20
+  bottom: 20
+  left: 25
+  right: 20
+
+tables:
+  overflow_allowed: false     # a table crossing the text column is a `critical`
+  indent_tolerance_mm: 2.5    # absorb Word's default ~1.9mm table indent on the LEFT edge
+
+images:
+  min_dpi: 150              # effective DPI = native_px / displayed_size
+
+headings:
+  orphan_allowed: false
+  bottom_zone_pct: 12          # a heading starting in the bottom 12% -> likely orphan (info)
+  enforce_keep_with_next: true # doc_autofix mode=full: pin every heading to the next block
+
+paragraph_spacing:             # doc_autofix mode=full: clamp paragraphs above these
+  max_before_pt: 24
+  max_after_pt: 24

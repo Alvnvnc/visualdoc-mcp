@@ -1,0 +1,10 @@
+# Prefer:  python -m venv .venv && .venv/bin/pip install -e .
+# (pyproject.toml is the source of truth for deps.) This file mirrors them for
+# tooling that expects a requirements.txt.
+#
+# System requirement (not pip): LibreOffice Writer
+#   sudo apt-get install -y --no-install-recommends libreoffice-writer fonts-liberation
+PyMuPDF>=1.24
+python-docx>=1.1
+mcp[cli]>=1.2
+PyYAML>=6.0

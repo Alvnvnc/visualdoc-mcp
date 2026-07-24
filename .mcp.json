@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "visualdoc": {
+      "command": "/home/alvin/Project/namanya-nanti/.venv/bin/visualdoc-mcp"
+    }
+  }
+}
