@@ -7,6 +7,7 @@ what lets one core serve every format.
 """
 
 from . import geometry, rules
+from .errors import VisualDocError
 
 
 def _content_union(page: dict) -> dict | None:
@@ -43,6 +44,19 @@ def _effective_margins(page: dict, content: dict | None) -> dict | None:
 def analyze_pdf(pdf_path: str, cfg: dict, pages: list[int] | None = None) -> dict:
     """Render-independent analysis. Returns {page_count, summary, pages}."""
     geo = geometry.extract(pdf_path, pages=pages)
+    page_count = geo["page_count"]
+
+    # #2: don't silently return a green report for pages that don't exist.
+    out_of_range: list[int] = []
+    if pages:
+        requested = sorted(set(pages))
+        out_of_range = [p for p in requested if p < 1 or p > page_count]
+        if out_of_range and len(out_of_range) == len(requested):
+            raise VisualDocError(
+                "pages_out_of_range",
+                f"Semua halaman yang diminta di luar rentang; dokumen punya {page_count} halaman.",
+                detail={"requested": requested, "page_count": page_count},
+            )
 
     pages_out = []
     totals = {"critical": 0, "warning": 0, "info": 0}
@@ -74,8 +88,9 @@ def analyze_pdf(pdf_path: str, cfg: dict, pages: list[int] | None = None) -> dic
             }
         )
 
+    scope = f"{len(pages_out)}/{page_count}" if pages else str(page_count)
     headline = (
-        f"{geo['page_count']} halaman dianalisis; "
+        f"{scope} halaman dianalisis; "
         f"{totals['critical']} critical, {totals['warning']} warning, "
         f"{totals['info']} info."
     )
@@ -85,9 +100,11 @@ def analyze_pdf(pdf_path: str, cfg: dict, pages: list[int] | None = None) -> dic
         )
     else:
         headline += " Tidak ada pelanggaran aturan terdeteksi."
+    if out_of_range:
+        headline += f" ⚠ diminta di luar rentang (diabaikan): {out_of_range}."
 
-    return {
-        "page_count": geo["page_count"],
+    result = {
+        "page_count": page_count,
         "summary": {
             "counts": totals,
             "total_issues": sum(totals.values()),
@@ -96,3 +113,6 @@ def analyze_pdf(pdf_path: str, cfg: dict, pages: list[int] | None = None) -> dic
         },
         "pages": pages_out,
     }
+    if out_of_range:
+        result["pages_out_of_range"] = out_of_range
+    return result

@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""Generate workspace/original/sample.docx with deliberate layout defects so the
-rule engine has something real to catch:
+"""Build a DOCX with deliberate layout defects so the rule engine + autofix have
+something real to work on:
 
   * an over-wide, fixed-layout 8-column table -> table_overflow (critical)
   * a badly upscaled 48px image               -> image_low_dpi (warning)
+  * a paragraph with 40pt spacing             -> clamped by autofix mode=full
+
+`build_sample(path)` is importable (pytest uses it); running the script writes the
+default workspace copy.
 
 Run: python scripts/make_sample.py   (inside the project venv)
 """
@@ -17,18 +21,11 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Mm, Pt
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT_DIR = os.path.join(ROOT, "workspace", "original")
-os.makedirs(OUT_DIR, exist_ok=True)
-DOCX = os.path.join(OUT_DIR, "sample.docx")
-PNG = os.path.join(OUT_DIR, "_lowres.png")
-
 
 def _force_fixed_width(table, total_mm: float) -> None:
-    """Pin the table to a fixed layout so LibreOffice can't auto-shrink it to
-    fit the page — otherwise a deliberately over-wide table renders 'rescued'.
-    Set tblW *and* the tblGrid columns consistently (OOXML has several width
-    sources that can disagree)."""
+    """Pin the table to a fixed layout so LibreOffice can't auto-shrink it to fit
+    the page. Set tblW *and* the tblGrid columns consistently (OOXML has several
+    width sources that can disagree)."""
     tbl = table._tbl
     tblPr = tbl.tblPr  # required child, always present
     layout = OxmlElement("w:tblLayout")
@@ -52,13 +49,18 @@ def make_lowres_png(path: str, side: int = 48) -> None:
     pm.save(path)
 
 
-def main() -> None:
-    make_lowres_png(PNG)
+def build_sample(docx_path: str) -> str:
+    """Write the defective sample to `docx_path`; return the absolute path."""
+    docx_path = os.path.abspath(docx_path)
+    out_dir = os.path.dirname(docx_path)
+    os.makedirs(out_dir, exist_ok=True)
+    png = os.path.join(out_dir, "_lowres.png")
+    make_lowres_png(png)
 
     doc = Document()
     sec = doc.sections[0]
     sec.orientation = WD_ORIENT.PORTRAIT
-    sec.page_width = Mm(210)   # A4
+    sec.page_width = Mm(210)  # A4
     sec.page_height = Mm(297)
     sec.top_margin = Mm(20)
     sec.bottom_margin = Mm(20)
@@ -87,7 +89,7 @@ def main() -> None:
     )
     cols = 8
     table = doc.add_table(rows=3, cols=cols)
-    table.style = "Table Grid"      # borders so PyMuPDF find_tables() detects it
+    table.style = "Table Grid"  # borders so PyMuPDF find_tables() detects it
     table.autofit = False
     table.allow_autofit = False
     for r in range(3):
@@ -102,17 +104,23 @@ def main() -> None:
         "Gambar berikut aslinya 48x48 px tetapi ditampilkan selebar 60 mm, "
         "sehingga efektif ~20 dpi dan harus memicu `image_low_dpi` (warning)."
     )
-    doc.add_picture(PNG, width=Mm(60))
+    doc.add_picture(png, width=Mm(60))
 
     doc.add_paragraph(
         "Paragraf penutup. Jika loop bekerja, laporan akan menandai halaman ini "
         "dengan minimal satu critical dan satu warning."
     )
 
-    doc.save(DOCX)
-    if os.path.exists(PNG):
-        os.remove(PNG)  # embedded in the docx now; keep the workspace tidy
-    print(f"wrote {DOCX}")
+    doc.save(docx_path)
+    if os.path.exists(png):
+        os.remove(png)  # embedded in the docx now; keep the workspace tidy
+    return docx_path
+
+
+def main() -> None:
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    out = os.path.join(root, "workspace", "original", "sample.docx")
+    print(f"wrote {build_sample(out)}")
 
 
 if __name__ == "__main__":

@@ -28,6 +28,7 @@ from docx.table import Table
 from docx.text.paragraph import Paragraph
 
 from .render import doc_hash
+from .validate import validate_docx
 
 TWIPS_PER_MM = 1440.0 / 25.4
 
@@ -192,7 +193,7 @@ def get_structure(
     reports it as `normalized_output` (patch THAT to address by anchor). Default
     is read-only: existing paraIds are reported as `anchor`, missing ones as null.
     """
-    docx_path = os.path.abspath(docx_path)
+    docx_path = validate_docx(docx_path)
     doc = Document(docx_path)
 
     described = docx_path
@@ -360,16 +361,16 @@ def apply_ops(
     Each op: {"op": <name>, "target": "el-N" | anchor, ...params}.
     Returns {ok, output, version_hash, results[], validation}.
     """
-    docx_path = os.path.abspath(docx_path)
+    docx_path = validate_docx(docx_path)
     in_hash = doc_hash(docx_path)
     if expected_version_hash and expected_version_hash != in_hash:
         return {
             "ok": False,
-            "error": "stale_version",
-            "detail": (
-                f"expected_version_hash {expected_version_hash} != current {in_hash}; "
-                "panggil doc_get_structure lagi untuk id/anchor terbaru."
-            ),
+            "error": {
+                "code": "stale_version",
+                "message": f"expected_version_hash {expected_version_hash} != current {in_hash}",
+                "detail": "panggil doc_get_structure lagi untuk id/anchor terbaru.",
+            },
             "version_hash": in_hash,
         }
 

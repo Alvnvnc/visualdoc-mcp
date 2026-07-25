@@ -21,8 +21,10 @@ from visualdoc.adapters.docx.autofix import autofix as _autofix
 from visualdoc.adapters.docx.patch import SUPPORTED_OPS, apply_ops, get_structure
 from visualdoc.adapters.docx.pipeline import build_report
 from visualdoc.adapters.docx.render import find_soffice, render_pdf
+from visualdoc.adapters.docx.validate import validate_docx
 from visualdoc.core import raster
 from visualdoc.core.diff import diff_reports
+from visualdoc.core.errors import VisualDocError
 
 
 def _default_rules() -> str | None:
@@ -37,6 +39,23 @@ def _default_rules() -> str | None:
 DEFAULT_RULES = _default_rules()
 
 mcp = FastMCP("visualdoc")
+
+
+def _guard(thunk):
+    """#3: turn any failure into a structured {ok:false, error} the agent can read,
+    instead of an opaque crash. On success, stamp ok:true on dict results."""
+    try:
+        result = thunk()
+    except VisualDocError as e:
+        return e.as_response()
+    except Exception as e:  # never leak a bare traceback to the client
+        return {
+            "ok": False,
+            "error": {"code": "internal", "type": type(e).__name__, "message": str(e)},
+        }
+    if isinstance(result, dict) and "ok" not in result:
+        return {"ok": True, **result}
+    return result
 
 
 @mcp.tool()
@@ -64,9 +83,8 @@ def doc_render_report(
         engine_sensitivity}. `engine_sensitivity=dependent` means the finding is
         only valid for the LibreOffice layout and may differ in Word.
     """
-    if rules is None:
-        rules = DEFAULT_RULES
-    return build_report(document, pages=pages, rules_path=rules)
+    rules_path = rules if rules is not None else DEFAULT_RULES
+    return _guard(lambda: build_report(document, pages=pages, rules_path=rules_path))
 
 
 @mcp.tool()
@@ -122,7 +140,9 @@ def doc_get_structure(
     plan is rejected. Paragraphs include style/spacing/keep_with_next/
     page_break_before; tables include width_mm and overflows_text_column.
     """
-    return get_structure(document, assign_anchors=assign_anchors, output=output)
+    return _guard(
+        lambda: get_structure(document, assign_anchors=assign_anchors, output=output)
+    )
 
 
 @mcp.tool()
@@ -147,8 +167,10 @@ def doc_apply_patch(
     stays addressable. Returns {ok, output, version_hash, applied, results[],
     validation}. Each op reports applied/error independently.
     """
-    return apply_ops(
-        document, ops, expected_version_hash=expected_version_hash, output=output
+    return _guard(
+        lambda: apply_ops(
+            document, ops, expected_version_hash=expected_version_hash, output=output
+        )
     )
 
 
@@ -176,34 +198,49 @@ def doc_autofix(
     per-iteration `history` with before/after diffs (and `reverted` if rolled
     back), `accepted` (critical==0), and `unresolved` issues that need judgement.
     """
-    if rules is None:
-        rules = DEFAULT_RULES
-    return _autofix(document, rules_path=rules, max_iter=max_iter, mode=mode)
+    rules_path = rules if rules is not None else DEFAULT_RULES
+    return _guard(
+        lambda: _autofix(document, rules_path=rules_path, max_iter=max_iter, mode=mode)
+    )
 
 
 @mcp.tool()
 def doc_diff_versions(before: str, after: str, rules: str | None = None) -> dict:
     """Render two DOCX versions and diff their layout reports: what got resolved,
     what regressed (`new`), page-count delta, and per-severity count deltas."""
-    if rules is None:
-        rules = DEFAULT_RULES
-    b = build_report(before, rules_path=rules)
-    a = build_report(after, rules_path=rules)
-    return {"before": before, "after": after, "diff": diff_reports(b, a)}
+    rules_path = rules if rules is not None else DEFAULT_RULES
+
+    def _run():
+        b = build_report(before, rules_path=rules_path)
+        a = build_report(after, rules_path=rules_path)
+        return {"before": before, "after": after, "diff": diff_reports(b, a)}
+
+    return _guard(_run)
 
 
 @mcp.tool()
-def doc_get_page_image(document: str, page: int = 1, dpi: int = 150) -> Image:
+def doc_get_page_image(document: str, page: int = 1, dpi: int = 150):
     """OPTIONAL visual channel: render ONE page of the DOCX to a PNG for the agent
     to eyeball a specific concern.
 
     Use sparingly — images are costly in model context (see docs/01-compatibility.md);
     the deterministic doc_render_report (no images) is the primary signal. dpi is
-    clamped to 36..300.
+    clamped to 36..300. On failure returns a structured {ok:false, error} instead.
     """
-    pdf, _ = render_pdf(document)
-    png = raster.render_page_png(pdf, page, dpi=dpi)
-    return Image(data=png, format="png")
+
+    def _run():
+        validate_docx(document)
+        pdf, _ = render_pdf(document)
+        pc = raster.page_count(pdf)
+        if page < 1 or page > pc:
+            raise VisualDocError(
+                "pages_out_of_range",
+                f"Halaman {page} di luar rentang; dokumen punya {pc} halaman.",
+                detail={"requested": page, "page_count": pc},
+            )
+        return Image(data=raster.render_page_png(pdf, page, dpi=dpi), format="png")
+
+    return _guard(_run)
 
 
 def main() -> None:

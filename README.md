@@ -5,9 +5,12 @@
 > **render → ukur → cek → patch → diff → ulangi.**
 
 **Status: Fase 0 + Fase 1 (+ penguatan) ✅ terverifikasi end-to-end** lewat klien MCP
-stdio sungguhan. Loop tertutup: `doc_autofix` membawa dokumen contoh dari `{critical:1}`
-→ `{critical:0}` dalam 1 iterasi. Penguatan: **anchor stabil `w14:paraId`**, **mode
-`review`/`safe`/`full`**, dan **regression guard** (revisi yang memunculkan isu baru → rollback).
+stdio sungguhan, **29 pytest hijau**. Loop tertutup: `doc_autofix` membawa dokumen contoh
+dari `{critical:1}` → `{critical:0}` dalam 1 iterasi. Penguatan: **anchor stabil
+`w14:paraId`**, **mode `review`/`safe`/`full`**, **regression guard** (revisi yang
+memunculkan isu baru → rollback), dan **guardrails input**: validasi DOCX, deteksi halaman
+di luar rentang, serta **error terstruktur `{ok:false, error{code}}`** — menutup celah
+"laporan hijau padahal salah".
 
 ```
 doc_render_report → 1 critical (table_overflow) + 1 warning (image_low_dpi)
@@ -82,6 +85,12 @@ Tiap op melapor `applied`/`error` independen; op salah tak menggagalkan yang ben
 `engine_sensitivity` (`invariant` benar di renderer manapun; `dependent` hanya valid untuk
 layout LibreOffice ini) — lihat [docs/02-preview-model.md](docs/02-preview-model.md).
 
+**Kontrak error**: tiap tool mengembalikan `ok: true` saat sukses, atau
+`{ok: false, error: {code, message, detail?}}` saat gagal — `code` ∈ {`not_found`,
+`invalid_docx`, `pages_out_of_range`, `stale_version`, `internal`}. Input DOCX divalidasi
+(bukan-DOCX / `.doc` lama / korup ditolak), dan halaman di luar rentang tak pernah
+menghasilkan laporan "hijau" palsu (semua di luar rentang → error; sebagian → di-flag).
+
 ## Prinsip desain
 
 **Semua analisis di server, dikembalikan sebagai teks/JSON — bukan gambar ke model.**
@@ -100,6 +109,9 @@ python3 -m venv .venv && .venv/bin/pip install -e .
 .venv/bin/python scripts/make_sample.py    # -> workspace/original/sample.docx
 .venv/bin/python scripts/mcp_smoke.py       # uji 7 tool end-to-end lewat protokol MCP
 .venv/bin/mcp dev src/visualdoc/server.py   # (opsional) MCP Inspector interaktif
+
+# Test (mengunci semua perilaku agar tak regres):
+.venv/bin/pip install -e ".[test]" && .venv/bin/python -m pytest
 ```
 
 ## Registrasi di klien

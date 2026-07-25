@@ -9,6 +9,14 @@ modest; images are expensive in model context.
 import fitz
 
 
+def page_count(pdf_path: str) -> int:
+    doc = fitz.open(pdf_path)
+    try:
+        return doc.page_count
+    finally:
+        doc.close()
+
+
 def render_page_png(pdf_path: str, page: int, dpi: int = 150) -> bytes:
     doc = fitz.open(pdf_path)
     try:
