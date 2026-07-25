@@ -13,9 +13,12 @@ judge how far a finding generalises beyond the engine that produced the PDF.
 Severities: critical > warning > info.
 """
 
+import os
 from collections import Counter
 
 import yaml
+
+from .errors import VisualDocError
 
 DEFAULT_CFG = {
     "tolerance_mm": 1.5,
@@ -44,15 +47,47 @@ ENGINE_SENSITIVITY = {
 }
 
 
+def _num(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _validate_cfg(cfg: dict, path: str) -> None:
+    if cfg.get("tolerance_mm") is not None and not _num(cfg["tolerance_mm"]):
+        raise VisualDocError("invalid_rules", f"tolerance_mm harus angka: {path}")
+    for side in ("top", "bottom", "left", "right"):
+        v = cfg["margins"].get(side)
+        if v is not None and not _num(v):
+            raise VisualDocError("invalid_rules", f"margins.{side} harus angka (mm): {path}")
+    md = cfg["images"].get("min_dpi")
+    if md is not None and not _num(md):
+        raise VisualDocError("invalid_rules", f"images.min_dpi harus angka: {path}")
+
+
 def load_cfg(path: str | None) -> dict:
     if not path:
         return DEFAULT_CFG
-    with open(path, "r", encoding="utf-8") as f:
-        loaded = yaml.safe_load(f) or {}
+    if not os.path.exists(path):
+        raise VisualDocError("invalid_rules", f"File rules tidak ditemukan: {path}")
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            loaded = yaml.safe_load(f)
+    except yaml.YAMLError as e:
+        raise VisualDocError("invalid_rules", f"YAML rules tidak valid: {path}", detail=str(e))
+    if loaded is None:
+        loaded = {}
+    if not isinstance(loaded, dict):
+        raise VisualDocError(
+            "invalid_rules",
+            f"Rules harus berupa mapping YAML, dapat {type(loaded).__name__}: {path}",
+        )
     # shallow-merge onto defaults so a partial rule file still works
     cfg = {**DEFAULT_CFG, **loaded}
     for k in ("margins", "tables", "images", "headings", "paragraph_spacing"):
-        cfg[k] = {**DEFAULT_CFG[k], **(loaded.get(k) or {})}
+        section = loaded.get(k)
+        if section is not None and not isinstance(section, dict):
+            raise VisualDocError("invalid_rules", f"Bagian '{k}' harus mapping: {path}")
+        cfg[k] = {**DEFAULT_CFG[k], **(section or {})}
+    _validate_cfg(cfg, path)
     return cfg
 
 

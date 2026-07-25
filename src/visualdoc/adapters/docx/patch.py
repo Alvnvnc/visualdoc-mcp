@@ -374,6 +374,15 @@ def apply_ops(
             "version_hash": in_hash,
         }
 
+    if not isinstance(ops, list):
+        return {
+            "ok": False,
+            "error": {
+                "code": "bad_argument",
+                "message": "ops harus berupa list of {op, target, ...}",
+            },
+        }
+
     doc = Document(docx_path)
     _ensure_para_ids(doc)  # so the output carries anchors and anchors resolve
     index = _resolution_index(doc)
@@ -381,10 +390,14 @@ def apply_ops(
     results = []
     applied = 0
     for i, op in enumerate(ops):
-        name = op.get("op")
-        target = op.get("target")
-        entry = {"i": i, "op": name, "target": target}
+        entry = {"i": i}
         try:
+            if not isinstance(op, dict):
+                raise ValueError("op harus berupa objek {op, target, ...}")
+            name = op.get("op")
+            target = op.get("target")
+            entry["op"] = name
+            entry["target"] = target
             if name not in _OPS:
                 raise ValueError(f"op tak dikenal (dukung: {', '.join(SUPPORTED_OPS)})")
             if target not in index:

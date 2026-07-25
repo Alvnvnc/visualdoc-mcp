@@ -5,7 +5,7 @@
 > **render → ukur → cek → patch → diff → ulangi.**
 
 **Status: Fase 0 + Fase 1 (+ penguatan) ✅ terverifikasi end-to-end** lewat klien MCP
-stdio sungguhan, **29 pytest hijau**. Loop tertutup: `doc_autofix` membawa dokumen contoh
+stdio sungguhan, **40 pytest hijau**. Loop tertutup: `doc_autofix` membawa dokumen contoh
 dari `{critical:1}` → `{critical:0}` dalam 1 iterasi. Penguatan: **anchor stabil
 `w14:paraId`**, **mode `review`/`safe`/`full`**, **regression guard** (revisi yang
 memunculkan isu baru → rollback), dan **guardrails input**: validasi DOCX, deteksi halaman
@@ -87,9 +87,11 @@ layout LibreOffice ini) — lihat [docs/02-preview-model.md](docs/02-preview-mod
 
 **Kontrak error**: tiap tool mengembalikan `ok: true` saat sukses, atau
 `{ok: false, error: {code, message, detail?}}` saat gagal — `code` ∈ {`not_found`,
-`invalid_docx`, `pages_out_of_range`, `stale_version`, `internal`}. Input DOCX divalidasi
-(bukan-DOCX / `.doc` lama / korup ditolak), dan halaman di luar rentang tak pernah
-menghasilkan laporan "hijau" palsu (semua di luar rentang → error; sebagian → di-flag).
+`invalid_docx`, `invalid_rules`, `pages_out_of_range`, `stale_version`, `bad_argument`,
+`render_unavailable`, `render_failed`, `internal`}. Input DOCX & rule-pack divalidasi
+(bukan-DOCX / `.doc` lama / korup / YAML rusak ditolak), render yang gagal/timeout terbedakan
+dari input salah, dan halaman di luar rentang tak pernah menghasilkan laporan "hijau" palsu
+(semua di luar rentang → error; sebagian → di-flag).
 
 ## Prinsip desain
 

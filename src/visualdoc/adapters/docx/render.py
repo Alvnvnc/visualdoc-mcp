@@ -19,6 +19,8 @@ import shutil
 import subprocess
 import tempfile
 
+from visualdoc.core.errors import VisualDocError
+
 ENGINE = "libreoffice"
 
 
@@ -27,8 +29,10 @@ def find_soffice() -> str:
         p = shutil.which(name)
         if p:
             return p
-    raise RuntimeError(
-        "LibreOffice not found. Install with: sudo apt-get install -y libreoffice-writer"
+    raise VisualDocError(
+        "render_unavailable",
+        "LibreOffice tidak ditemukan di PATH.",
+        detail="Pasang: sudo apt-get install -y libreoffice-writer",
     )
 
 
@@ -73,13 +77,18 @@ def render_pdf(docx_path: str, timeout: int = 120) -> tuple[str, str]:
             out_dir,
             docx_path,
         ]
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            raise VisualDocError(
+                "render_failed",
+                f"LibreOffice timeout setelah {timeout}s saat merender {os.path.basename(docx_path)}.",
+            )
 
     if not os.path.exists(pdf):
-        raise RuntimeError(
-            "LibreOffice did not produce a PDF.\n"
-            f"cmd: {' '.join(cmd)}\n"
-            f"stdout: {proc.stdout.strip()}\n"
-            f"stderr: {proc.stderr.strip()}"
+        raise VisualDocError(
+            "render_failed",
+            f"LibreOffice tidak menghasilkan PDF untuk {os.path.basename(docx_path)}.",
+            detail=(proc.stderr or proc.stdout or "").strip()[:500] or None,
         )
     return pdf, dhash
