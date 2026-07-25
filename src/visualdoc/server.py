@@ -20,7 +20,7 @@ from visualdoc import __version__
 from visualdoc.adapters.docx.autofix import autofix as _autofix
 from visualdoc.adapters.docx.patch import SUPPORTED_OPS, apply_ops, get_structure
 from visualdoc.adapters.docx.pipeline import build_report
-from visualdoc.adapters.docx.render import find_soffice, render_pdf
+from visualdoc.adapters.docx.render import find_soffice, render_pdf, uno_active
 from visualdoc.adapters.docx.validate import validate_docx
 from visualdoc.core import raster
 from visualdoc.core.diff import diff_reports
@@ -115,6 +115,9 @@ def doc_selftest() -> dict:
         out["ok"] = False
         out["checks"]["python_docx"] = f"MISSING: {e}"
     out["checks"]["default_rules"] = DEFAULT_RULES or "(none)"
+    out["checks"]["render_backend"] = (
+        "uno (persistent, fast)" if uno_active() else "cli (cold soffice, fallback)"
+    )
     out["patch_ops"] = SUPPORTED_OPS
     return out
 

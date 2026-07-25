@@ -4,6 +4,10 @@
 #
 # System requirement (not pip): LibreOffice Writer
 #   sudo apt-get install -y --no-install-recommends libreoffice-writer fonts-liberation
+# Optional but recommended: python3-uno  -> persistent LibreOffice over UNO, ~10x
+# faster renders (the autofix loop especially). Without it, render falls back to a
+# cold `soffice --convert-to` per call. Set VISUALDOC_NO_UNO=1 to force the fallback.
+#   sudo apt-get install -y python3-uno
 PyMuPDF>=1.24
 python-docx>=1.1
 mcp[cli]>=1.2

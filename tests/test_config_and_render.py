@@ -82,6 +82,7 @@ def _unique_doc(tmp_path):
 
 def test_render_failed_when_no_pdf(monkeypatch, tmp_path):
     p = _unique_doc(tmp_path)
+    monkeypatch.setattr(render_mod._UNO, "convert", lambda *a, **k: False)  # force CLI path
     monkeypatch.setattr(
         render_mod.subprocess,
         "run",
@@ -94,6 +95,7 @@ def test_render_failed_when_no_pdf(monkeypatch, tmp_path):
 
 def test_render_timeout_is_render_failed(monkeypatch, tmp_path):
     p = _unique_doc(tmp_path)
+    monkeypatch.setattr(render_mod._UNO, "convert", lambda *a, **k: False)  # force CLI path
 
     def boom(*a, **k):
         raise subprocess.TimeoutExpired(cmd="soffice", timeout=1)
@@ -102,6 +104,24 @@ def test_render_timeout_is_render_failed(monkeypatch, tmp_path):
     with pytest.raises(VisualDocError) as ei:
         render_mod.render_pdf(p)
     assert ei.value.code == "render_failed"
+
+
+def test_uno_and_cli_backends_agree(tmp_path):
+    """#7: the fast (UNO) and fallback (CLI) backends must yield the same geometry
+    — both drive the same LibreOffice engine, so switching must not change results."""
+    import pathlib
+
+    from visualdoc.core import geometry
+
+    if not render_mod.uno_active():
+        pytest.skip("uno tidak tersedia di lingkungan ini")
+    p = _unique_doc(tmp_path)
+    stem = pathlib.Path(p).stem
+    cli_pdf = str(tmp_path / f"{stem}.pdf")
+    render_mod._render_pdf_cli(p, str(tmp_path), cli_pdf, 120)
+    uno_pdf = str(tmp_path / "via_uno.pdf")
+    assert render_mod._UNO.convert(p, uno_pdf) is True
+    assert geometry.extract(cli_pdf)["page_count"] == geometry.extract(uno_pdf)["page_count"]
 
 
 # ---- bad_argument ------------------------------------------------------------
