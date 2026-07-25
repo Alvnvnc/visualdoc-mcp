@@ -77,6 +77,58 @@ def test_op_errors_are_isolated(sample_docx):
     assert res["ok"] is True  # >=1 applied + round-trip validation passed
 
 
+def test_empty_ops_is_no_ops_and_writes_nothing(sample_docx):
+    res = apply_ops(sample_docx, [])
+    assert res["ok"] is False
+    assert res["error"]["code"] == "no_ops"
+    assert res.get("output") is None
+
+
+def test_all_failed_ops_writes_no_file_and_says_why(sample_docx):
+    st = get_structure(sample_docx)
+    res = apply_ops(
+        sample_docx,
+        [{"op": "bogus_op", "target": "el-0"}],
+        expected_version_hash=st["version_hash"],
+    )
+    assert res["ok"] is False
+    assert res["error"]["code"] == "no_ops_applied"
+    assert res["output"] is None
+    assert res["applied"] == 0
+    assert res["error"]["detail"]  # includes the per-op reason(s)
+
+
+def test_output_cannot_overwrite_input(sample_docx):
+    st = get_structure(sample_docx)
+    para = next(e for e in st["elements"] if e["type"] == "paragraph")
+    res = apply_ops(
+        sample_docx,
+        [{"op": "set_keep_with_next", "target": para["id"], "enabled": True}],
+        expected_version_hash=st["version_hash"],
+        output=sample_docx,
+    )
+    assert res["ok"] is False
+    assert res["error"]["code"] == "bad_argument"
+
+
+def test_set_font_on_runless_paragraph_errors(tmp_path):
+    from docx import Document
+
+    d = Document()
+    d.add_paragraph("")  # empty -> no runs
+    p = tmp_path / "empty.docx"
+    d.save(str(p))
+    st = get_structure(str(p))
+    para = next(e for e in st["elements"] if e["type"] == "paragraph")
+    res = apply_ops(
+        str(p),
+        [{"op": "set_font", "target": para["id"], "name": "Arial"}],
+        expected_version_hash=st["version_hash"],
+    )
+    assert res["results"][0]["status"] == "error"
+    assert "tanpa run" in res["results"][0]["detail"]
+
+
 def test_paragraph_ops_persist(sample_docx):
     st = get_structure(sample_docx)
     body = next(

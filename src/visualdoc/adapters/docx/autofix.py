@@ -141,6 +141,20 @@ def autofix(
         rev = _revision_path(docx_path, it)
         clean_ops = [{k: v for k, v in o.items() if not k.startswith("_")} for o in ops]
         patch_res = apply_ops(current, clean_ops, expected_version_hash=vhash, output=rev)
+        if not patch_res.get("ok") or not patch_res.get("output"):
+            notes.append(
+                f"Iterasi {it}: patch tak menghasilkan revisi valid "
+                f"({patch_res.get('error')}); loop dihentikan, versi sebelumnya dipertahankan."
+            )
+            history.append(
+                {
+                    "iteration": it,
+                    "planned_ops": ops,
+                    "applied": patch_res.get("applied", 0),
+                    "patch_failed": patch_res.get("error"),
+                }
+            )
+            break
         report_after = build_report(rev, rules_path=rules_path)
         delta = diff_reports(report, report_after)
 

@@ -45,12 +45,14 @@ kompatibilitas → [01-compatibility.md](01-compatibility.md). Model preview per
 
 ## Roadmap
 - **Fase 0** ✅ Local DOCX visual MCP: buka, render, ukur geometri, cek aturan.
-- **Fase 1** ✅ Loop tertutup: `doc_get_structure` (id elemen stabil per-versi) ·
-  `doc_apply_patch` (6 op aman + validasi round-trip + stale-guard) · `diff_reports`
-  (resolved/new/delta) · `doc_autofix` (loop = satu tool, structure-driven render-verified)
-  · `doc_get_page_image` (kanal visual opsional).
-  *Ditunda:* anchor/marker stabil lintas-mutasi (kini index-based); auto-fix di luar
-  table overflow.
+- **Fase 1 (+penguatan)** ✅ Loop tertutup: `doc_get_structure` (id `el-N` + **anchor
+  stabil `w14:paraId`** lewat `assign_anchors`) · `doc_apply_patch` (6 op aman + validasi
+  round-trip + stale-guard) · `diff_reports` (resolved/new/delta) · `doc_autofix`
+  (mode `review`/`safe`/`full` + regression guard) · `doc_get_page_image` (kanal visual
+  opsional). Guardrails input (validasi DOCX/rules, halaman di luar rentang, error
+  terstruktur) + **40 pytest**.
+  *Ditunda:* korelasi elemen↔**halaman** presisi (render↔OOXML/inject-marker); auto-fix
+  low-DPI & orphan; multi-engine (Word).
 - **Fase 2** Rule pack: skripsi/tesis, jurnal, IEEE, laporan, proposal, CV.
 - **Fase 3** Google Docs (Docs API `batchUpdate` + Drive export + sidebar add-on).
 - **Fase 4** Microsoft Word (task-pane add-in + companion renderer Word asli).

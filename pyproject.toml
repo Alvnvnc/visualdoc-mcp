@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "visualdoc"
-version = "0.0.1"
+version = "0.1.0"
 description = "Visual-layout QA for documents over MCP — render, measure, check, (later) auto-fix."
 requires-python = ">=3.10"
 dependencies = [

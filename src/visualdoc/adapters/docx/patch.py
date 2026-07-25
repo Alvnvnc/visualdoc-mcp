@@ -267,14 +267,22 @@ def _op_set_style(kind, proxy, p):
 def _op_set_font(kind, proxy, p):
     if kind != "paragraph":
         raise ValueError("set_font hanya untuk paragraph")
-    n = 0
-    for run in proxy.runs:
+    runs = proxy.runs
+    if not runs:
+        raise ValueError(
+            "paragraf tanpa run — set_font tidak berpengaruh (paragraf kosong)"
+        )
+    for run in runs:
         if p.get("size_pt") is not None:
             run.font.size = Pt(p["size_pt"])
         if p.get("name") is not None:
-            run.font.name = p["name"]
-        n += 1
-    return f"font diterapkan ke {n} run"
+            name = p["name"]
+            run.font.name = name  # sets w:rFonts ascii + hAnsi
+            rpr = run._element.rPr
+            if rpr is not None and rpr.rFonts is not None:
+                rpr.rFonts.set(qn("w:eastAsia"), name)  # CJK
+                rpr.rFonts.set(qn("w:cs"), name)  # complex script
+    return f"font diterapkan ke {len(runs)} run"
 
 
 def _op_set_table_width(kind, proxy, p):
@@ -382,6 +390,19 @@ def apply_ops(
                 "message": "ops harus berupa list of {op, target, ...}",
             },
         }
+    if not ops:
+        return {
+            "ok": False,
+            "error": {"code": "no_ops", "message": "tidak ada ops untuk diterapkan"},
+        }
+    if output is not None and os.path.abspath(output) == docx_path:
+        return {
+            "ok": False,
+            "error": {
+                "code": "bad_argument",
+                "message": "output tak boleh menimpa dokumen asli (input)",
+            },
+        }
 
     doc = Document(docx_path)
     _ensure_para_ids(doc)  # so the output carries anchors and anchors resolve
@@ -410,6 +431,25 @@ def apply_ops(
             entry["status"] = "error"
             entry["detail"] = f"{type(e).__name__}: {e}"
         results.append(entry)
+
+    if applied == 0:
+        # nothing changed -> don't write a misleading revision; say why
+        return {
+            "ok": False,
+            "error": {
+                "code": "no_ops_applied",
+                "message": f"tidak ada ops yang berhasil dari {len(ops)} yang diberikan",
+                "detail": [
+                    f"{r.get('op')}/{r.get('target')}: {r['detail']}"
+                    for r in results
+                    if r["status"] == "error"
+                ][:8],
+            },
+            "input": docx_path,
+            "output": None,
+            "applied": 0,
+            "results": results,
+        }
 
     if output is None:
         output = _default_output(docx_path, in_hash)

@@ -41,6 +41,56 @@ def _effective_margins(page: dict, content: dict | None) -> dict | None:
     }
 
 
+def summarize(
+    page_count: int,
+    pages_out: list[dict],
+    is_filtered: bool,
+    out_of_range: list[int] | None = None,
+    document_warnings: list[dict] | None = None,
+) -> dict:
+    """Build the summary block from current per-page + document-level warnings.
+
+    Reusable so an adapter can call it AGAIN after post-hoc reconciliation (e.g.
+    OOXML table corroboration) and keep counts/headline accurate.
+    """
+    out_of_range = out_of_range or []
+    totals = {"critical": 0, "warning": 0, "info": 0}
+    problem_pages = []
+    for page in pages_out:
+        warns = page.get("warnings", [])
+        for w in warns:
+            totals[w["severity"]] = totals.get(w["severity"], 0) + 1
+        if warns:
+            problem_pages.append(
+                {"page": page["page"], "rules": sorted({w["rule"] for w in warns})}
+            )
+    for w in document_warnings or []:
+        totals[w["severity"]] = totals.get(w["severity"], 0) + 1
+
+    scope = f"{len(pages_out)}/{page_count}" if is_filtered else str(page_count)
+    headline = (
+        f"{scope} halaman dianalisis; "
+        f"{totals['critical']} critical, {totals['warning']} warning, "
+        f"{totals['info']} info."
+    )
+    if problem_pages:
+        headline += " Halaman bermasalah: " + ", ".join(
+            f"{p['page']}({'/'.join(p['rules'])})" for p in problem_pages
+        )
+    elif not document_warnings:
+        headline += " Tidak ada pelanggaran aturan terdeteksi."
+    if document_warnings:
+        headline += f" +{len(document_warnings)} isu struktural (OOXML)."
+    if out_of_range:
+        headline += f" ⚠ diminta di luar rentang (diabaikan): {out_of_range}."
+    return {
+        "counts": totals,
+        "total_issues": sum(totals.values()),
+        "problem_pages": problem_pages,
+        "headline": headline,
+    }
+
+
 def analyze_pdf(pdf_path: str, cfg: dict, pages: list[int] | None = None) -> dict:
     """Render-independent analysis. Returns {page_count, summary, pages}."""
     geo = geometry.extract(pdf_path, pages=pages)
@@ -59,18 +109,8 @@ def analyze_pdf(pdf_path: str, cfg: dict, pages: list[int] | None = None) -> dic
             )
 
     pages_out = []
-    totals = {"critical": 0, "warning": 0, "info": 0}
-    problem_pages = []
-
     for page in geo["pages"]:
         content = _content_union(page)
-        warns = rules.evaluate(page, cfg)
-        for w in warns:
-            totals[w["severity"]] = totals.get(w["severity"], 0) + 1
-        if warns:
-            problem_pages.append(
-                {"page": page["page"], "rules": sorted({w["rule"] for w in warns})}
-            )
         pages_out.append(
             {
                 "page": page["page"],
@@ -84,33 +124,13 @@ def analyze_pdf(pdf_path: str, cfg: dict, pages: list[int] | None = None) -> dic
                 },
                 "tables": page.get("tables", []),
                 "images": page.get("images", []),
-                "warnings": warns,
+                "warnings": rules.evaluate(page, cfg),
             }
         )
 
-    scope = f"{len(pages_out)}/{page_count}" if pages else str(page_count)
-    headline = (
-        f"{scope} halaman dianalisis; "
-        f"{totals['critical']} critical, {totals['warning']} warning, "
-        f"{totals['info']} info."
-    )
-    if problem_pages:
-        headline += " Halaman bermasalah: " + ", ".join(
-            f"{p['page']}({'/'.join(p['rules'])})" for p in problem_pages
-        )
-    else:
-        headline += " Tidak ada pelanggaran aturan terdeteksi."
-    if out_of_range:
-        headline += f" ⚠ diminta di luar rentang (diabaikan): {out_of_range}."
-
     result = {
         "page_count": page_count,
-        "summary": {
-            "counts": totals,
-            "total_issues": sum(totals.values()),
-            "problem_pages": problem_pages,
-            "headline": headline,
-        },
+        "summary": summarize(page_count, pages_out, bool(pages), out_of_range),
         "pages": pages_out,
     }
     if out_of_range:
