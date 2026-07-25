@@ -8,9 +8,11 @@ latex/pipeline.py would compile with a TeX engine instead and call the very same
 
 import re
 
+from visualdoc.core import geometry
 from visualdoc.core import rules as core_rules
 from visualdoc.core.report import analyze_pdf, summarize
 
+from .mapping import assign_pages, find_orphan_headings
 from .meta import declared
 from .patch import get_structure
 from .render import ENGINE, render_pdf
@@ -93,20 +95,56 @@ def build_report(
     except Exception as e:  # never let metadata reading sink the whole report
         meta = {"error": f"declared() failed: {e}"}
 
-    # #4: corroborate table detection with OOXML — full-doc only, because page
-    # filtering breaks the positional render<->OOXML mapping.
+    # #4 + element↔page mapping — full-doc only, because page filtering breaks the
+    # positional render<->OOXML alignment. One get_structure feeds all three:
+    # table corroboration, the element↔page map, and style-accurate orphan detection.
+    element_pages = None
     if pages is None:
         try:
-            document_warnings = reconcile_tables(analysis, get_structure(docx_path))
+            structure = get_structure(docx_path)
         except Exception:
-            document_warnings = []
+            structure = None
+        document_warnings: list[dict] = []
+        if structure is not None:
+            try:
+                document_warnings = reconcile_tables(analysis, structure)
+            except Exception:
+                document_warnings = []
+            # approach B: align rendered blocks <-> OOXML elements by text (no
+            # marker injection, so the canonical pagination is left untouched). The
+            # lean report drops raw blocks, so re-read them from the cached PDF; the
+            # table<->page bridge comes from the already-reconciled analysis tables.
+            try:
+                geo_pages = geometry.extract(pdf_path)["pages"]
+                tbl_page: dict[str, int] = {}
+                for pg in analysis["pages"]:
+                    for t in pg.get("tables", []):
+                        eid = t.get("element_id")
+                        if eid and eid not in tbl_page:
+                            tbl_page[eid] = pg["page"]
+                page_map = assign_pages(
+                    geo_pages, structure["elements"], tbl_page=tbl_page
+                )
+                element_pages = {eid: pm["page"] for eid, pm in page_map.items()}
+                orphans = find_orphan_headings(structure["elements"], page_map, cfg)
+            except Exception:
+                orphans = []
+            # orphans now carry a real page -> attach to that page's warnings so
+            # they surface under the right page (fall back to doc-level if unmapped)
+            page_index = {p["page"]: p for p in analysis["pages"]}
+            for o in orphans:
+                target_pg = page_index.get(o.get("page"))
+                if target_pg is not None:
+                    target_pg["warnings"].append(o)
+                else:
+                    document_warnings.append(o)
         if document_warnings:
             analysis["document_warnings"] = document_warnings
         analysis["summary"] = summarize(
             analysis["page_count"], analysis["pages"], False, [], document_warnings
         )
 
-    return {
+    result = {
         "tool": "doc_render_report",
         "format": "docx",
         "document": docx_path,
@@ -117,3 +155,6 @@ def build_report(
         "declared": meta,
         **analysis,
     }
+    if element_pages is not None:
+        result["element_pages"] = element_pages
+    return result

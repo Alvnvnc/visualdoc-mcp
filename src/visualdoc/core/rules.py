@@ -14,7 +14,6 @@ Severities: critical > warning > info.
 """
 
 import os
-from collections import Counter
 
 import yaml
 
@@ -117,20 +116,10 @@ def _inside_any(bb, tables, pad=1.0) -> bool:
     return False
 
 
-def _infer_body_size(blocks) -> float | None:
-    c: Counter = Counter()
-    for b in blocks:
-        sz = b.get("size_pt")
-        if sz:
-            c[sz] += max(1, len(b.get("text", "")))  # weight by text length
-    return c.most_common(1)[0][0] if c else None
-
-
 def evaluate(page: dict, cfg: dict) -> list[dict]:
     tol = cfg.get("tolerance_mm", 1.5)
     m = cfg.get("margins", {})
     page_w = page["size_mm"]["w"]
-    page_h = page["size_mm"]["h"]
 
     x_left = m.get("left")
     x_right = page_w - m["right"] if m.get("right") is not None else None
@@ -211,33 +200,8 @@ def evaluate(page: dict, cfg: dict) -> list[dict]:
                 )
             )
 
-    # Orphan headings — heuristic, deliberately low-confidence (info) AND
-    # renderer-dependent. Real heading detection needs OOXML style mapping.
-    hcfg = cfg.get("headings", {})
-    if not hcfg.get("orphan_allowed", True):
-        body = _infer_body_size(page.get("blocks", []))
-        zone = hcfg.get("bottom_zone_pct", 12)
-        y_threshold = page_h * (1 - zone / 100.0)
-        if body:
-            for b in page.get("blocks", []):
-                sz = b.get("size_pt")
-                txt = b.get("text", "")
-                if (
-                    sz
-                    and sz >= body + 1.5
-                    and len(txt) < 120
-                    and b["bbox_mm"]["y0"] >= y_threshold
-                ):
-                    warns.append(
-                        _warn(
-                            "orphan_heading",
-                            "info",
-                            b["id"],
-                            f"Mungkin heading yatim di dasar halaman "
-                            f"(font {sz}pt vs body {body}pt): “{txt[:40]}” "
-                            f"— heuristik, verifikasi visual disarankan",
-                            b["bbox_mm"],
-                        )
-                    )
+    # Orphan headings are detected in the DOCX adapter now
+    # (adapters/docx/mapping.py) from real OOXML styles + the element↔page map —
+    # not a font-size guess here, which could not tell a heading from big body text.
 
     return warns
